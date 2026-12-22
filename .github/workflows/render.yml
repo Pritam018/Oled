@@ -1,0 +1,35 @@
+name: Render OLED video
+on: workflow_dispatch
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm i playwright@1.55.0 && npx playwright install --with-deps chromium
+      - run: node render.mjs frames ${{ matrix.shard }} 8
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.shard }}", path: "out/part*.mp4" }
+  video:
+    needs: frames
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm i playwright@1.55.0 && npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with: { pattern: part-*, path: out, merge-multiple: true }
+      - run: node render.mjs mux
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: { name: oled-video, path: out/oled.mp4 }
+        
